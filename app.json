@@ -1,0 +1,30 @@
+{
+  "expo": {
+    "name": "Imposter Party",
+    "slug": "imposter-party",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "scheme": "imposterparty",
+    "assetBundlePatterns": [
+      "**/*"
+    ],
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.local.imposterparty"
+    },
+    "android": {
+      "package": "com.local.imposterparty",
+      "adaptiveIcon": {
+        "backgroundColor": "#101114"
+      },
+      "permissions": [
+        "VIBRATE"
+      ]
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single"
+    }
+  }
+}
