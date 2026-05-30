@@ -8,7 +8,8 @@ import { avatarOptions, randomAvatar } from '../data/avatars';
 import { categories } from '../data/categories';
 import { loadSavedGroups, loadSavedSettings, saveGroups, saveSettings } from '../gameLogic/groups';
 import { CategoryId, Difficulty, GameConfig, ImposterHintMode, PlayerSetup, SavedGameSettings, SavedGroup } from '../gameLogic/types';
-
+import {Check, Edit, Trash, X} from 'lucide-react-native';
+import DraggableFlatList, { NestableScrollContainer } from 'react-native-draggable-flatlist';
 type Props = {
   theme: AppTheme;
   onStart: (config: GameConfig) => void;
@@ -19,18 +20,6 @@ type DragRenderParams = {
   drag: () => void;
   isActive: boolean;
 };
-
-const NativeDraggableFlatList =
-  Platform.OS === 'web'
-    ? null
-    : (require('react-native-draggable-flatlist').NestableDraggableFlatList as React.ComponentType<{
-        data: PlayerSetup[];
-        keyExtractor: (item: PlayerSetup) => string;
-        scrollEnabled: boolean;
-        activationDistance: number;
-        onDragEnd: (params: { data: PlayerSetup[] }) => void;
-        renderItem: (params: DragRenderParams) => React.ReactElement;
-      }>);
 
 const difficulties: Difficulty[] = ['Easy', 'Medium', 'Hard'];
 const hintModes: { id: ImposterHintMode; label: string }[] = [
@@ -86,7 +75,7 @@ export function SetupScreen({ theme, onStart }: Props) {
   const nextId = useRef(21);
   const settingsLoaded = useRef(false);
   const [players, setPlayers] = useState<PlayerSetup[]>(makePlayers(6));
-  const [editingId, setEditingId] = useState<number | null>(1);
+  const [editingId, setEditingId] = useState<number | null>(-1);
   const [imposterCount, setImposterCount] = useState(1);
   const [selectedCategories, setSelectedCategories] = useState<CategoryId[]>(['food', 'animals', 'movies']);
   const [difficulty, setDifficulty] = useState<Difficulty>('Medium');
@@ -114,7 +103,6 @@ export function SetupScreen({ theme, onStart }: Props) {
           const restoredCategories = savedSettings.categories.filter((category) => validCategoryIds.has(category));
           setPlayers(restoredPlayers);
           nextId.current = Math.max(...restoredPlayers.map((player) => player.id), 0) + 1;
-          setEditingId(restoredPlayers[0]?.id ?? null);
           setImposterCount(Math.min(Math.max(1, savedSettings.imposterCount), Math.max(1, restoredPlayers.length - 1)));
           setSelectedCategories(restoredCategories.length > 0 ? restoredCategories : ['random']);
           setDifficulty(isDifficulty(savedSettings.difficulty) ? savedSettings.difficulty : 'Medium');
@@ -182,7 +170,6 @@ export function SetupScreen({ theme, onStart }: Props) {
           players: config.players.map(({ name, avatar }) => ({ name, avatar }))
         }
       ];
-      setGroups(nextGroups);
       saveGroups(nextGroups).catch(() => undefined);
     }
   }, [config, customCategory, customEnabled, customWord, groupName]);
@@ -243,7 +230,6 @@ export function SetupScreen({ theme, onStart }: Props) {
     }));
     nextId.current = loaded.length + 1;
     setPlayers(loaded.length >= 3 ? loaded : makePlayers(3));
-    setEditingId(loaded[0]?.id ?? 1);
   };
 
   const deleteGroup = async (name: string) => {
@@ -252,39 +238,16 @@ export function SetupScreen({ theme, onStart }: Props) {
     await saveGroups(nextGroups);
   };
 
-  const buildWebDragHandlers = (id: number) =>
-    PanResponder.create({
-      onMoveShouldSetPanResponder: (_, gesture) => Math.abs(gesture.dy) > 8 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
-      onPanResponderGrant: () => {
-        webDragSteps.current[id] = 0;
-      },
-      onPanResponderMove: (_, gesture) => {
-        const nextStep = Math.trunc(gesture.dy / 72);
-        const previousStep = webDragSteps.current[id] ?? 0;
-        if (nextStep !== previousStep) {
-          movePlayer(id, nextStep > previousStep ? 1 : -1);
-          webDragSteps.current[id] = nextStep;
-        }
-      },
-      onPanResponderRelease: () => {
-        delete webDragSteps.current[id];
-      },
-      onPanResponderTerminate: () => {
-        delete webDragSteps.current[id];
-      }
-    }).panHandlers;
-
   const renderPlayerRow = (player: PlayerSetup, isActive = false, drag?: () => void) => {
     const editing = editingId === player.id;
-    const webDragHandlers = Platform.OS === 'web' ? buildWebDragHandlers(player.id) : {};
     return (
-      <Pressable
-        {...webDragHandlers}
-        onLongPress={drag}
-        delayLongPress={180}
-        style={[styles.playerRow, isActive && styles.playerRowActive]}
-      >
-        <Pressable style={styles.avatar} onPress={() => setEditingId(player.id)}>
+      <View style={[styles.playerRow, isActive && styles.playerRowActive]}>
+        <View style={styles.rowActions}>
+          <Pressable onLongPress={drag} delayLongPress={150} style={[styles.iconButton, {backgroundColor: theme.colors.background}]}>
+            <Text style={{color: theme.colors.primaryText}}>☰</Text>
+          </Pressable>
+        </View>
+        <Pressable style={styles.avatar}>
           <Text style={styles.avatarText}>{player.avatar}</Text>
         </Pressable>
         <View style={styles.playerBody}>
@@ -313,15 +276,21 @@ export function SetupScreen({ theme, onStart }: Props) {
             </View>
           )}
         </View>
-        <View style={styles.rowActions}>
-          <Pressable style={styles.iconButton} onPress={() => setEditingId(editing ? null : player.id)}>
-            <Text style={styles.iconText}>{editing ? 'OK' : 'Edit'}</Text>
+        <View style={[styles.rowActions,{display:'flex', flexDirection: 'row'}]}>
+          <Pressable style={[styles.iconButton, {backgroundColor: editing?theme.colors.secondary:theme.colors.surfaceStrong}]} onPress={() => setEditingId(editing ? null : player.id)}>
+            {!editing?<Edit color={theme.colors.primaryText}/>:<Check color={theme.colors.primaryText}/>}
           </Pressable>
-          <Pressable style={styles.iconButton} disabled={players.length <= 3} onPress={() => deletePlayer(player.id)}>
-            <Text style={[styles.iconText, players.length <= 3 && styles.disabledText]}>X</Text>
+          {players.length > 3 && 
+          <Pressable
+            style={[styles.iconButton, { backgroundColor: theme.colors.danger }]}
+            disabled={players.length <= 3}
+            onPress={() => deletePlayer(player.id)}
+          >
+            <Trash color={ theme.colors.primaryText } />
           </Pressable>
+          }
         </View>
-      </Pressable>
+      </View>
     );
   };
 
@@ -349,28 +318,25 @@ export function SetupScreen({ theme, onStart }: Props) {
 
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Players</Text>
-          {Platform.OS === 'web' || !NativeDraggableFlatList ? (
-            <View style={styles.webPlayerList}>
-              {players.map((player) => (
-                <View key={player.id}>{renderPlayerRow(player)}</View>
-              ))}
-            </View>
-          ) : (
-            <NativeDraggableFlatList
-              data={players}
-              keyExtractor={(item) => item.id.toString()}
-              scrollEnabled={false}
-              activationDistance={10}
-              onDragEnd={({ data }) => setPlayers(data)}
-              renderItem={({ item, drag, isActive }) => renderPlayerRow(item, isActive, drag)}
-            />
-          )}
-        </View>
 
+          <DraggableFlatList
+            data={players}
+            keyExtractor={(item) => item.id.toString()}
+            onDragEnd={({ data }) => setPlayers(data)}
+            activationDistance={10}
+            scrollEnabled={false}
+            renderItem={({ item, drag, isActive }) => (
+              <View style={{ opacity: isActive ? 0.9 : 1, marginTop: 5, marginBottom: 5 }}>
+                {renderPlayerRow(item, isActive, drag)}
+              </View>
+            )}
+          />
+        </View>
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Party Groups</Text>
           <View style={styles.groupSaveRow}>
             <TextInput value={groupName} onChangeText={setGroupName} placeholder="Group name" placeholderTextColor={theme.colors.muted} style={styles.groupInput} />
+            <Button label='Save' onPress={()=>{saveGroups(groups)}} theme={theme} style={{backgroundColor: theme.colors.accent}}/>
           </View>
           <View style={styles.groupGrid}>
             {groups.map((group) => (
